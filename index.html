@@ -8,20 +8,25 @@
 <script>
 var URL='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),busy=false;
-q.focus();
-function ask(){
- if(busy)return;var v=q.value.replace(/^\s+|\s+$/g,'');
- if(!v){a.textContent='Box is empty.';return}
+a.textContent='End with # to send.';
+st.textContent='v4';
+function check(){
+ var t=q.value.replace(/\s+$/,'');
+ if(busy||t.charAt(t.length-1)!=='#')return;
+ var v=t.slice(0,-1).replace(/^\s+|\s+$/g,'');
+ q.value='';q.blur();
+ if(!v)return;
  busy=true;st.textContent='...';a.textContent='Thinking...';
  var x=new XMLHttpRequest();x.open('POST',URL);x.setRequestHeader('Content-Type','application/json');
- x.onreadystatechange=function(){if(x.readyState!==4)return;busy=false;st.textContent='';
+ x.onreadystatechange=function(){if(x.readyState!==4)return;busy=false;st.textContent='v4';
   try{a.textContent=JSON.parse(x.responseText).a}catch(e){a.textContent='Error. Try again.'}};
  x.send(JSON.stringify({q:v}));
 }
+setInterval(check,500);
 document.addEventListener('keydown',function(e){var k=e.key;
- if(k==='#'){e.preventDefault();ask()}
- else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();q.value='';a.textContent='Type, then press # to send.';q.focus()}
+ if(k==='Enter'){q.focus()}
+ else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();q.value='';a.textContent='End with # to send.'}
  else if(k==='ArrowDown'){a.scrollTop+=20}
  else if(k==='ArrowUp'){a.scrollTop-=20}
 });
-</script></body></html>
+</script>
