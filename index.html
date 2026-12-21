@@ -10,12 +10,12 @@ var URL='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),busy=false;
 var rec=null,chunks=[],stream=null,recording=false;
 var HINT='Press 5 to talk, press 5 again to send.';
-st.textContent='v6';
-function done(){busy=false;st.textContent='v6'}
+st.textContent='v7';
+function done(){busy=false;st.textContent='v7'}
 function show(t){a.textContent=t}
 function handle(x){
  x.onreadystatechange=function(){if(x.readyState!==4)return;done();
-  try{var j=JSON.parse(x.responseText);show((j.heard?'You: '+j.heard+'\n\n':'')+j.a)}catch(e){show('Error. Try again.')}};
+  try{var j=JSON.parse(x.responseText);show(j.a)}catch(e){show('Error. Try again.')}};
 }
 function sendText(v){
  busy=true;st.textContent='...';show('Thinking...');
