@@ -8,30 +8,14 @@
 <script>
 var URL='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),busy=false;
-var rec=null,chunks=[],stream=null,recording=false,player=null;
+var rec=null,chunks=[],stream=null,recording=false;
 var HINT='Press 5 to talk, press 5 again to send.';
-var VER='v8';
-st.textContent=VER;
-function done(){busy=false;st.textContent=VER}
+st.textContent='v7';
+function done(){busy=false;st.textContent='v7'}
 function show(t){a.textContent=t}
-function stopVoice(){try{if(player){player.pause();player.src=''}}catch(e){}player=null}
-function speak(text){
- stopVoice();
- var x=new XMLHttpRequest();x.open('POST',URL+'/speak');x.responseType='blob';
- x.setRequestHeader('Content-Type','application/json');
- x.onreadystatechange=function(){if(x.readyState!==4)return;
-  if(x.status!==200){st.textContent='no voice';return}
-  try{
-   var u=(window.URL||window.webkitURL).createObjectURL(x.response);
-   player=new Audio(u);
-   player.play().then(function(){st.textContent=VER}).catch(function(){st.textContent='no sound'});
-  }catch(e){st.textContent='no sound'}
- };
- x.send(JSON.stringify({t:text}));
-}
 function handle(x){
  x.onreadystatechange=function(){if(x.readyState!==4)return;done();
-  try{var j=JSON.parse(x.responseText);show(j.a);if(j.a)speak(j.a)}catch(e){show('Error. Try again.')}};
+  try{var j=JSON.parse(x.responseText);show(j.a)}catch(e){show('Error. Try again.')}};
 }
 function sendText(v){
  busy=true;st.textContent='...';show('Thinking...');
@@ -45,7 +29,6 @@ function sendAudio(blob){
 }
 function startRec(){
  if(busy)return;
- stopVoice();
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){show('No mic support here.');return}
  show('Allow the mic if asked...');
  navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
@@ -74,7 +57,7 @@ setInterval(check,500);
 document.addEventListener('keydown',function(e){var k=e.key;
  if(k==='5'&&document.activeElement!==q){e.preventDefault();if(recording)stopRec();else startRec()}
  else if(k==='Enter'){q.focus()}
- else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();stopVoice();q.value='';show(HINT)}
+ else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();q.value='';show(HINT)}
  else if(k==='ArrowDown'){a.scrollTop+=20}
  else if(k==='ArrowUp'){a.scrollTop-=20}
 });
