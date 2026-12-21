@@ -1,27 +1,27 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Ask AI</title>
 <style>*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;height:100%;background:#000;color:#fff;font:10px monospace;overflow:hidden;display:flex;align-items:center;justify-content:center}#box{width:112px;height:136px;background:#050510;border:1px solid #2a2a55;display:flex;flex-direction:column}#h,#s{height:14px;background:#12122a;display:flex;justify-content:space-between;align-items:center;padding:0 3px}#q{margin:3px;padding:2px;border:1px solid #4deeea;background:#000;color:#fff;font:10px monospace;width:104px;height:26px}#a{flex:1;overflow-y:auto;padding:3px;color:#9bff9b;font-size:9px;line-height:1.3;word-wrap:break-word}</style></head>
-<body><div id="box"><div id="h"><span>ASK AI</span><span id="st"></span></div>
-<input id="q" type="text" placeholder="Type, press OK">
-<div id="a">Type a question, then press OK.</div>
-<div id="s"><span>CLEAR</span><span>OK</span><span>EXIT</span></div></div>
+<body><div id="box"><div id="h"><span>ASK AI v3</span><span id="st"></span></div>
+<input id="q" type="text" placeholder="OK to type">
+<div id="a">Type, then press # to send.</div>
+<div id="s"><span>CLEAR</span><span># SEND</span><span>EXIT</span></div></div>
 <script>
 var URL='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),busy=false;
 q.focus();
 function ask(){
- if(busy)return;var v=q.value.replace(/^\s+|\s+$/g,'');if(!v)return;
+ if(busy)return;var v=q.value.replace(/^\s+|\s+$/g,'');
+ if(!v){a.textContent='Box is empty.';return}
  busy=true;st.textContent='...';a.textContent='Thinking...';
  var x=new XMLHttpRequest();x.open('POST',URL);x.setRequestHeader('Content-Type','application/json');
  x.onreadystatechange=function(){if(x.readyState!==4)return;busy=false;st.textContent='';
   try{a.textContent=JSON.parse(x.responseText).a}catch(e){a.textContent='Error. Try again.'}};
  x.send(JSON.stringify({q:v}));
 }
-q.addEventListener('change',ask);
-onkeydown=function(e){var k=e.key;
- if(k==='Enter'){ask()}
- else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();q.value='';a.textContent='Type a question, then press OK.';q.focus()}
+document.addEventListener('keydown',function(e){var k=e.key;
+ if(k==='#'){e.preventDefault();ask()}
+ else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();q.value='';a.textContent='Type, then press # to send.';q.focus()}
  else if(k==='ArrowDown'){a.scrollTop+=20}
  else if(k==='ArrowUp'){a.scrollTop-=20}
-};
+});
 </script></body></html>
