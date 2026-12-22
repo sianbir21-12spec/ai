@@ -5,12 +5,13 @@
 <input id="q" type="text" placeholder="OK to type">
 <div id="a">5 to talk. Or OK, type, end with # to send. 0 to hear answer.</div>
 <div id="s"><span>CLEAR</span><span>5 TALK</span><span>EXIT</span></div></div>
+<audio id="au"></audio>
 <script>
 var API='https://ai.sianbirmaken-svkm.workers.dev';
-var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),busy=false;
-var rec=null,chunks=[],stream=null,recording=false,player=null,last='';
+var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),au=document.getElementById('au'),busy=false;
+var rec=null,chunks=[],stream=null,recording=false,last='',vurl='',vtext='';
 var HINT='5 to talk. Or OK, type, end with # to send. 0 to hear answer.';
-var VER='v11';
+var VER='v12';
 st.textContent=VER;
 function done(){busy=false;st.textContent=VER}
 function show(t){a.textContent=t}
@@ -19,10 +20,17 @@ function err(where,e){
  var m=(e&&e.message)?e.message:(typeof e==='string'?e:'');
  show('PAGE error in '+where+': '+n+' '+m);
 }
-function stopVoice(){try{if(player){player.pause();player.src=''}}catch(e){}player=null}
-function speak(text){
+function stopVoice(){try{au.pause()}catch(e){}}
+function playNow(){
+ try{
+  var p=au.play();
+  if(p&&p.then){p.then(function(){st.textContent=VER}).catch(function(e){st.textContent=VER;show(last+'\n\nPAGE error: sound blocked. '+(e&&e.name?e.name:'')+' '+(e&&e.message?e.message:''))})}
+  else{st.textContent=VER}
+ }catch(e){err('play',e)}
+}
+function loadVoice(text,thenPlay){
  if(!text)return;
- stopVoice();st.textContent='voice...';
+ st.textContent='voice...';
  var x=new XMLHttpRequest();x.open('POST',API+'/speak');x.responseType='blob';
  x.setRequestHeader('Content-Type','application/json');
  x.onerror=function(){st.textContent=VER;show(last+'\n\nPAGE error: voice request failed, no network?')};
@@ -37,11 +45,13 @@ function speak(text){
    return;
   }
   try{
-   var u=(window.URL||window.webkitURL).createObjectURL(x.response);
-   player=new Audio(u);
-   var p=player.play();
-   if(p&&p.then){p.then(function(){st.textContent=VER}).catch(function(e){st.textContent=VER;show(last+'\n\nPAGE error: sound blocked. Press 0 to hear it. '+(e&&e.name?e.name:''))})}else{st.textContent=VER}
-  }catch(e){st.textContent=VER;show(last+'\n\nPAGE error: cannot play sound. '+(e&&e.message?e.message:''))}
+   if(vurl){try{(window.URL||window.webkitURL).revokeObjectURL(vurl)}catch(e){}}
+   vurl=(window.URL||window.webkitURL).createObjectURL(x.response);
+   vtext=text;
+   au.src=vurl;
+   st.textContent='0 = play';
+   if(thenPlay)playNow();
+  }catch(e){st.textContent=VER;err('voice file',e)}
  };
  x.send(JSON.stringify({t:text}));
 }
@@ -54,7 +64,7 @@ function handle(x){
    var j=JSON.parse(x.responseText);
    last=j.a||'';
    show(last||'WORKER error: empty reply');
-   if(j.a&&j.a.indexOf('WORKER error')!==0)speak(last);
+   if(j.a&&j.a.indexOf('WORKER error')!==0)loadVoice(last,true);
   }catch(e){show('PAGE error: bad reply from Worker, status '+x.status+'. '+String(x.responseText).slice(0,100))}
  };
 }
@@ -98,6 +108,11 @@ function startRec(){
 function stopRec(){
  if(rec&&recording){recording=false;st.textContent='...';try{rec.stop()}catch(e){err('stop',e)}}
 }
+function replay(){
+ if(!last){show('Nothing to play yet.');return}
+ if(vurl&&vtext===last){au.currentTime=0;playNow()}
+ else{loadVoice(last,true)}
+}
 function check(){
  var t=q.value.replace(/\s+$/,'');
  if(busy||t.charAt(t.length-1)!=='#')return;
@@ -109,7 +124,7 @@ setInterval(check,500);
 window.onerror=function(m,s,l){show('PAGE error: '+m+' line '+l);return true};
 document.addEventListener('keydown',function(e){var k=e.key;
  if(k==='5'&&document.activeElement!==q){e.preventDefault();if(recording)stopRec();else startRec()}
- else if(k==='0'&&document.activeElement!==q){e.preventDefault();speak(last)}
+ else if(k==='0'&&document.activeElement!==q){e.preventDefault();replay()}
  else if(k==='Enter'){q.focus()}
  else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();stopVoice();q.value='';show(HINT)}
  else if(k==='ArrowDown'){a.scrollTop+=20}
