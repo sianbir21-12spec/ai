@@ -3,20 +3,21 @@
 <style>*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;height:100%;background:#000;color:#fff;font:10px monospace;overflow:hidden;display:flex;align-items:center;justify-content:center}#box{width:112px;height:136px;background:#050510;border:1px solid #2a2a55;display:flex;flex-direction:column}#h,#s{height:14px;background:#12122a;display:flex;justify-content:space-between;align-items:center;padding:0 3px}#q{margin:3px;padding:2px;border:1px solid #4deeea;background:#000;color:#fff;font:10px monospace;width:104px;height:26px}#a{flex:1;overflow-y:auto;padding:3px;color:#9bff9b;font-size:9px;line-height:1.3;word-wrap:break-word}</style></head>
 <body><div id="box"><div id="h"><span>ASK AI</span><span id="st"></span></div>
 <input id="q" type="text" placeholder="OK to type">
-<div id="a">Press 5 to talk, press 5 again to send.</div>
-<div id="s"><span>CLEAR</span><span>5 TALK</span><span>EXIT</span></div></div>
+<div id="a">OK to type, end with # to send. 5 for mic. 0 to hear answer.</div>
+<div id="s"><span>CLEAR</span><span>5 MIC</span><span>EXIT</span></div></div>
 <script>
 var URL='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),busy=false;
-var rec=null,chunks=[],stream=null,recording=false,player=null;
-var HINT='Press 5 to talk, press 5 again to send.';
-var VER='v8';
+var rec=null,chunks=[],stream=null,recording=false,player=null,last='';
+var HINT='OK to type, end with # to send. 5 for mic. 0 to hear answer.';
+var VER='v10';
 st.textContent=VER;
 function done(){busy=false;st.textContent=VER}
 function show(t){a.textContent=t}
 function stopVoice(){try{if(player){player.pause();player.src=''}}catch(e){}player=null}
 function speak(text){
- stopVoice();
+ if(!text)return;
+ stopVoice();st.textContent='voice...';
  var x=new XMLHttpRequest();x.open('POST',URL+'/speak');x.responseType='blob';
  x.setRequestHeader('Content-Type','application/json');
  x.onreadystatechange=function(){if(x.readyState!==4)return;
@@ -24,14 +25,15 @@ function speak(text){
   try{
    var u=(window.URL||window.webkitURL).createObjectURL(x.response);
    player=new Audio(u);
-   player.play().then(function(){st.textContent=VER}).catch(function(){st.textContent='no sound'});
+   var p=player.play();
+   if(p&&p.then){p.then(function(){st.textContent=VER}).catch(function(){st.textContent='no sound'})}else{st.textContent=VER}
   }catch(e){st.textContent='no sound'}
  };
  x.send(JSON.stringify({t:text}));
 }
 function handle(x){
  x.onreadystatechange=function(){if(x.readyState!==4)return;done();
-  try{var j=JSON.parse(x.responseText);show(j.a);if(j.a)speak(j.a)}catch(e){show('Error. Try again.')}};
+  try{var j=JSON.parse(x.responseText);last=j.a||'';show(last);speak(last)}catch(e){show('Error. Try again.')}};
 }
 function sendText(v){
  busy=true;st.textContent='...';show('Thinking...');
@@ -43,14 +45,17 @@ function sendAudio(blob){
  var x=new XMLHttpRequest();x.open('POST',URL+'/voice');x.setRequestHeader('Content-Type',blob.type||'audio/webm');
  handle(x);x.send(blob);
 }
-function startRec(){
- if(busy)return;
- stopVoice();
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){show('No mic support here.');return}
- show('Allow the mic if asked...');
+function micFail(err){
+ var n=(err&&err.name)?err.name:'unknown';
+ show('Mic error: '+n+'. '+(err&&err.message?err.message:''));
+}
+function openMic(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){show('Mic check: no mediaDevices on this phone.');return}
+ if(!window.MediaRecorder){show('Mic check: no MediaRecorder on this phone.');return}
+ show('Trying the mic...');
  navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
   stream=s;chunks=[];
-  try{rec=new MediaRecorder(s)}catch(e){show('Cannot record here.');return}
+  try{rec=new MediaRecorder(s)}catch(e){micFail(e);return}
   rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=function(){
    try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}
@@ -58,7 +63,19 @@ function startRec(){
    sendAudio(new Blob(chunks,{type:rec.mimeType||'audio/webm'}));
   };
   rec.start();recording=true;st.textContent='REC';show('Listening... press 5 to send.');
- }).catch(function(){show('Mic blocked or not allowed.')});
+ }).catch(micFail);
+}
+function startRec(){
+ if(busy)return;
+ stopVoice();
+ if(navigator.hasFeature){
+  navigator.hasFeature('AudioCapture').then(function(ok){
+   if(!ok){show('This phone says: no audio recording for widgets.');return}
+   openMic();
+  }).catch(function(e){show('Feature check failed: '+(e&&e.name?e.name:'unknown'));openMic()});
+ }else{
+  show('No feature check here, trying anyway...');openMic();
+ }
 }
 function stopRec(){
  if(rec&&recording){recording=false;st.textContent='...';try{rec.stop()}catch(e){show('Stop failed.')}}
@@ -73,6 +90,7 @@ function check(){
 setInterval(check,500);
 document.addEventListener('keydown',function(e){var k=e.key;
  if(k==='5'&&document.activeElement!==q){e.preventDefault();if(recording)stopRec();else startRec()}
+ else if(k==='0'&&document.activeElement!==q){e.preventDefault();speak(last)}
  else if(k==='Enter'){q.focus()}
  else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();stopVoice();q.value='';show(HINT)}
  else if(k==='ArrowDown'){a.scrollTop+=20}
