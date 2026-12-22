@@ -9,12 +9,19 @@
 <script>
 var API='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),au=document.getElementById('au'),busy=false;
-var rec=null,chunks=[],stream=null,recording=false,last='',micWait=0,gen=0,pieces=[],pi=0,urls=[],lastLoaded='';
+var rec=null,chunks=[],stream=null,recording=false,last='',micWait=0,gen=0,pieces=[],urls=[];
 var HINT='5 to talk. Or OK, type, end with # to send. 0 to hear answer.';
-var VER='v14';
+var VER='v15';
 st.textContent=VER;
-var SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-function prime(){try{au.src=SIL;var p=au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}
+var SIL='data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+function prime(){
+ try{
+  au.onended=null;au.onerror=null;
+  au.src=SIL;
+  var p=au.play();
+  if(p&&p.catch)p.catch(function(){});
+ }catch(e){}
+}
 function done(){busy=false;st.textContent=VER}
 function show(t){a.textContent=t}
 function err(where,e){
@@ -26,7 +33,7 @@ function freeUrls(){
  for(var i=0;i<urls.length;i++){try{(window.URL||window.webkitURL).revokeObjectURL(urls[i])}catch(e){}}
  urls=[];
 }
-function stopVoice(){gen++;try{au.pause()}catch(e){}}
+function stopVoice(){gen++;au.onended=null;au.onerror=null;try{au.pause()}catch(e){}}
 function releaseMic(){
  try{if(stream){stream.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}}catch(e){}
  try{if(rec&&rec.state!=='inactive'){rec.onstop=null;rec.stop()}}catch(e){}
@@ -84,7 +91,7 @@ function playPiece(i,g){
 function speakAll(text){
  if(!text)return;
  stopVoice();freeUrls();
- pieces=split(text);pi=0;lastLoaded=text;
+ pieces=split(text);
  playPiece(0,gen);
 }
 function handle(x){
