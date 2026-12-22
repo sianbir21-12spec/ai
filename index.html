@@ -11,8 +11,10 @@ var API='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),au=document.getElementById('au'),busy=false;
 var rec=null,chunks=[],stream=null,recording=false,last='',micWait=0,gen=0,pieces=[],pi=0,urls=[],lastLoaded='';
 var HINT='5 to talk. Or OK, type, end with # to send. 0 to hear answer.';
-var VER='v13';
+var VER='v14';
 st.textContent=VER;
+var SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function prime(){try{au.src=SIL;var p=au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}
 function done(){busy=false;st.textContent=VER}
 function show(t){a.textContent=t}
 function err(where,e){
@@ -75,7 +77,7 @@ function playPiece(i,g){
   au.src=u;
   try{
    var p=au.play();
-   if(p&&p.then){p.catch(function(e){st.textContent=VER;show(last+'\n\nPAGE error: sound blocked. Press 0. '+(e&&e.name?e.name:''))})}
+   if(p&&p.then){p.catch(function(e){st.textContent=VER;show(last+'\n\nPAGE error: sound blocked. Press 0. '+(e&&e.name?e.name:'')+' '+(e&&e.message?e.message:''))})}
   }catch(e){err('play',e)}
  });
 }
@@ -159,8 +161,8 @@ function check(){
 setInterval(check,500);
 window.onerror=function(m,s,l){show('PAGE error: '+m+' line '+l);return true};
 document.addEventListener('keydown',function(e){var k=e.key;
- if(k==='5'&&document.activeElement!==q){e.preventDefault();if(recording)stopRec();else startRec()}
- else if(k==='0'&&document.activeElement!==q){e.preventDefault();replay()}
+ if(k==='5'&&document.activeElement!==q){e.preventDefault();prime();if(recording)stopRec();else startRec()}
+ else if(k==='0'&&document.activeElement!==q){e.preventDefault();prime();replay()}
  else if(k==='Enter'){q.focus()}
  else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();stopVoice();releaseMic();busy=false;q.value='';st.textContent=VER;show(HINT)}
  else if(k==='ArrowDown'){a.scrollTop+=20}
