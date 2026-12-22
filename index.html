@@ -9,9 +9,9 @@
 <script>
 var API='https://ai.sianbirmaken-svkm.workers.dev';
 var q=document.getElementById('q'),a=document.getElementById('a'),st=document.getElementById('st'),au=document.getElementById('au'),busy=false;
-var rec=null,chunks=[],stream=null,recording=false,last='',vurl='',vtext='';
+var rec=null,chunks=[],stream=null,recording=false,last='',micWait=0,gen=0,pieces=[],pi=0,urls=[],lastLoaded='';
 var HINT='5 to talk. Or OK, type, end with # to send. 0 to hear answer.';
-var VER='v12';
+var VER='v13';
 st.textContent=VER;
 function done(){busy=false;st.textContent=VER}
 function show(t){a.textContent=t}
@@ -20,42 +20,74 @@ function err(where,e){
  var m=(e&&e.message)?e.message:(typeof e==='string'?e:'');
  show('PAGE error in '+where+': '+n+' '+m);
 }
-function stopVoice(){try{au.pause()}catch(e){}}
-function playNow(){
- try{
-  var p=au.play();
-  if(p&&p.then){p.then(function(){st.textContent=VER}).catch(function(e){st.textContent=VER;show(last+'\n\nPAGE error: sound blocked. '+(e&&e.name?e.name:'')+' '+(e&&e.message?e.message:''))})}
-  else{st.textContent=VER}
- }catch(e){err('play',e)}
+function freeUrls(){
+ for(var i=0;i<urls.length;i++){try{(window.URL||window.webkitURL).revokeObjectURL(urls[i])}catch(e){}}
+ urls=[];
 }
-function loadVoice(text,thenPlay){
- if(!text)return;
- st.textContent='voice...';
+function stopVoice(){gen++;try{au.pause()}catch(e){}}
+function releaseMic(){
+ try{if(stream){stream.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}}catch(e){}
+ try{if(rec&&rec.state!=='inactive'){rec.onstop=null;rec.stop()}}catch(e){}
+ stream=null;rec=null;recording=false;chunks=[];micWait++;
+}
+function split(text){
+ var out=[],s=String(text).replace(/\s+/g,' ').trim();
+ while(s.length>170){
+  var cut=Math.max(s.lastIndexOf('. ',170),s.lastIndexOf('! ',170),s.lastIndexOf('? ',170),s.lastIndexOf(', ',170));
+  if(cut<40)cut=s.lastIndexOf(' ',170);
+  if(cut<1)cut=170;
+  out.push(s.slice(0,cut+1).trim());
+  s=s.slice(cut+1).trim();
+ }
+ if(s)out.push(s);
+ return out;
+}
+function fetchPiece(text,cb){
  var x=new XMLHttpRequest();x.open('POST',API+'/speak');x.responseType='blob';
  x.setRequestHeader('Content-Type','application/json');
- x.onerror=function(){st.textContent=VER;show(last+'\n\nPAGE error: voice request failed, no network?')};
+ x.onerror=function(){cb('PAGE error: voice request failed, no network?')};
  x.onreadystatechange=function(){if(x.readyState!==4)return;
   if(x.status===0)return;
   if(x.status!==200){
-   st.textContent=VER;
    var rd=new FileReader();
-   rd.onload=function(){show(last+'\n\n'+String(rd.result).slice(0,160))};
-   rd.onerror=function(){show(last+'\n\nWORKER error: voice failed, status '+x.status)};
-   try{rd.readAsText(x.response)}catch(e){show(last+'\n\nWORKER error: voice failed, status '+x.status)}
+   rd.onload=function(){cb(String(rd.result).slice(0,160))};
+   rd.onerror=function(){cb('WORKER error: voice failed, status '+x.status)};
+   try{rd.readAsText(x.response)}catch(e){cb('WORKER error: voice failed, status '+x.status)}
    return;
   }
   try{
-   if(vurl){try{(window.URL||window.webkitURL).revokeObjectURL(vurl)}catch(e){}}
-   vurl=(window.URL||window.webkitURL).createObjectURL(x.response);
-   vtext=text;
-   au.src=vurl;
-   st.textContent='0 = play';
-   if(thenPlay)playNow();
-  }catch(e){st.textContent=VER;err('voice file',e)}
+   var u=(window.URL||window.webkitURL).createObjectURL(x.response);
+   urls.push(u);
+   cb(null,u);
+  }catch(e){cb('PAGE error: voice file. '+(e&&e.message?e.message:''))}
  };
  x.send(JSON.stringify({t:text}));
 }
+function playPiece(i,g){
+ if(g!==gen)return;
+ if(i>=pieces.length){st.textContent=VER;return}
+ st.textContent='speaking '+(i+1)+'/'+pieces.length;
+ fetchPiece(pieces[i],function(msg,u){
+  if(g!==gen)return;
+  if(msg){st.textContent=VER;show(last+'\n\n'+msg);return}
+  au.onended=function(){playPiece(i+1,g)};
+  au.onerror=function(){st.textContent=VER;show(last+'\n\nPAGE error: cannot play voice.')};
+  au.src=u;
+  try{
+   var p=au.play();
+   if(p&&p.then){p.catch(function(e){st.textContent=VER;show(last+'\n\nPAGE error: sound blocked. Press 0. '+(e&&e.name?e.name:''))})}
+  }catch(e){err('play',e)}
+ });
+}
+function speakAll(text){
+ if(!text)return;
+ stopVoice();freeUrls();
+ pieces=split(text);pi=0;lastLoaded=text;
+ playPiece(0,gen);
+}
 function handle(x){
+ x.timeout=45000;
+ x.ontimeout=function(){done();show('PAGE error: no reply in 45 seconds. Try again.')};
  x.onerror=function(){done();show('PAGE error: no network or cannot reach the Worker.')};
  x.onreadystatechange=function(){if(x.readyState!==4)return;
   if(x.status===0)return;
@@ -64,7 +96,7 @@ function handle(x){
    var j=JSON.parse(x.responseText);
    last=j.a||'';
    show(last||'WORKER error: empty reply');
-   if(j.a&&j.a.indexOf('WORKER error')!==0)loadVoice(last,true);
+   if(j.a&&j.a.indexOf('WORKER error')!==0)speakAll(last);
   }catch(e){show('PAGE error: bad reply from Worker, status '+x.status+'. '+String(x.responseText).slice(0,100))}
  };
 }
@@ -81,37 +113,41 @@ function sendAudio(blob){
 function openMic(){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){show('PAGE error: no mic support on this phone.');return}
  if(!window.MediaRecorder){show('PAGE error: no recorder on this phone.');return}
- show('Trying the mic...');
+ releaseMic();
+ var my=micWait;
+ show('Trying the mic... (waits 6 seconds)');
+ var timer=setTimeout(function(){
+  if(my!==micWait||recording)return;
+  micWait++;
+  show('PAGE error: mic did not answer. Close Cloud Phone fully, open it again, then press 5.');
+ },6000);
  navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+  clearTimeout(timer);
+  if(my!==micWait){try{s.getTracks().forEach(function(t){t.stop()})}catch(e){}return}
   stream=s;chunks=[];
-  try{rec=new MediaRecorder(s)}catch(e){err('recorder',e);return}
+  try{rec=new MediaRecorder(s)}catch(e){releaseMic();err('recorder',e);return}
   rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
-  rec.onerror=function(e){err('recording',e&&e.error?e.error:e)};
+  rec.onerror=function(e){releaseMic();err('recording',e&&e.error?e.error:e)};
   rec.onstop=function(){
-   try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}
-   if(!chunks.length){show('PAGE error: recorded nothing. Try again.');return}
-   sendAudio(new Blob(chunks,{type:rec.mimeType||'audio/webm'}));
+   var got=chunks.slice(),type=(rec&&rec.mimeType)||'audio/webm';
+   releaseMic();
+   if(!got.length){show('PAGE error: recorded nothing. Try again.');return}
+   sendAudio(new Blob(got,{type:type}));
   };
   rec.start();recording=true;st.textContent='REC';show('Listening... press 5 to send.');
- }).catch(function(e){err('mic',e)});
+ }).catch(function(e){clearTimeout(timer);if(my!==micWait)return;releaseMic();err('mic',e)});
 }
 function startRec(){
  if(busy)return;
  stopVoice();
- if(navigator.hasFeature){
-  navigator.hasFeature('AudioCapture').then(function(ok){
-   if(!ok){show('PAGE error: this phone says it cannot record audio for widgets.');return}
-   openMic();
-  }).catch(function(){openMic()});
- }else{openMic()}
+ openMic();
 }
 function stopRec(){
- if(rec&&recording){recording=false;st.textContent='...';try{rec.stop()}catch(e){err('stop',e)}}
+ if(rec&&recording){recording=false;st.textContent='...';try{rec.stop()}catch(e){releaseMic();err('stop',e)}}
 }
 function replay(){
  if(!last){show('Nothing to play yet.');return}
- if(vurl&&vtext===last){au.currentTime=0;playNow()}
- else{loadVoice(last,true)}
+ speakAll(last);
 }
 function check(){
  var t=q.value.replace(/\s+$/,'');
@@ -126,7 +162,7 @@ document.addEventListener('keydown',function(e){var k=e.key;
  if(k==='5'&&document.activeElement!==q){e.preventDefault();if(recording)stopRec();else startRec()}
  else if(k==='0'&&document.activeElement!==q){e.preventDefault();replay()}
  else if(k==='Enter'){q.focus()}
- else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();stopVoice();q.value='';show(HINT)}
+ else if(k==='SoftLeft'||k==='Escape'){e.preventDefault();stopVoice();releaseMic();busy=false;q.value='';st.textContent=VER;show(HINT)}
  else if(k==='ArrowDown'){a.scrollTop+=20}
  else if(k==='ArrowUp'){a.scrollTop-=20}
 });
